@@ -1,7 +1,10 @@
-import QuranReader from './components/QuranReader'
 import { useState } from 'react';
 import { BookOpen, ScrollText, Calendar, Calculator } from 'lucide-react';
 import PrayerHeader from './components/PrayerHeader';
+import QuranReader from './components/QuranReader';
+import HadithExplorer from './components/HadithExplorer';
+import RamadanCalendar from './components/RamadanCalendar';
+import ZakatCalculator from './components/ZakatCalculator';
 
 const NAV_TABS = [
   { id: 'quran', label: 'Al-Quran', icon: BookOpen },
@@ -15,7 +18,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('quran');
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900">
+    <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
       <div className="max-w-5xl mx-auto px-4 py-6 space-y-5">
         <PrayerHeader
           selectedDistrict={selectedDistrict}
@@ -24,7 +27,7 @@ export default function App() {
 
         <nav
           aria-label="Primary sections"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl bg-white p-2 border border-stone-200 shadow-xs"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
         >
           {NAV_TABS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
@@ -36,8 +39,8 @@ export default function App() {
                 aria-pressed={isActive}
                 className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-900 text-white shadow-xs'
-                    : 'text-stone-700 hover:bg-stone-100'
+                    ? 'bg-emerald-900 text-amber-300 shadow-xs'
+                    : 'text-emerald-950 hover:bg-emerald-50'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -47,35 +50,13 @@ export default function App() {
           })}
         </nav>
 
-        <main className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 shadow-xs min-h-56">
+        <main>
           {activeTab === 'quran' && <QuranReader />}
-
-          {activeTab === 'hadith' && (
-            <div className="space-y-2">
-              <h2 className="text-lg font-bold text-stone-900">Hadith Explorer</h2>
-              <p className="text-sm text-stone-600">
-                Sahih al-Bukhari &amp; Sahih Muslim reader placeholder.
-              </p>
-            </div>
-          )}
-
+          {activeTab === 'hadith' && <HadithExplorer />}
           {activeTab === 'calendar' && (
-            <div className="space-y-2">
-              <h2 className="text-lg font-bold text-stone-900">Ramadan / Hijri Calendar</h2>
-              <p className="text-sm text-stone-600">
-                30-day Hijri timetable and Sehri/Iftar schedule placeholder for {selectedDistrict}.
-              </p>
-            </div>
+            <RamadanCalendar selectedDistrict={selectedDistrict} />
           )}
-
-          {activeTab === 'zakat' && (
-            <div className="space-y-2">
-              <h2 className="text-lg font-bold text-stone-900">Zakat Calculator (BDT)</h2>
-              <p className="text-sm text-stone-600">
-                2.5% BDT zakatable assets and Nisab calculator placeholder.
-              </p>
-            </div>
-          )}
+          {activeTab === 'zakat' && <ZakatCalculator />}
         </main>
       </div>
     </div>
