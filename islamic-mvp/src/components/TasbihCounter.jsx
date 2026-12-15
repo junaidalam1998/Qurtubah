@@ -554,20 +554,8 @@ export default function TasbihCounter() {
             </div>
           </div>
 
-          {/* Lifetime Counter & Haptic Mute/Vibrate Toggle */}
+          {/* Haptic Mute/Vibrate Toggle */}
           <div className="flex items-center gap-2.5">
-            <div className="px-3.5 py-1.5 rounded-xl bg-emerald-900/90 border border-emerald-700/80 flex items-center gap-2">
-              <Award className="w-4 h-4 text-amber-300 shrink-0" />
-              <div className="leading-tight">
-                <span className="block text-[10px] uppercase tracking-wider text-emerald-300/80 font-semibold">
-                  Lifetime Dhikr
-                </span>
-                <span className="text-sm font-bold text-white tabular-nums">
-                  {lifetimeTotal.toLocaleString()}
-                </span>
-              </div>
-            </div>
-
             <button
               type="button"
               onClick={() => setVibrateEnabled((prev) => !prev)}
