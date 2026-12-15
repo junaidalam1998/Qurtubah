@@ -1,9 +1,111 @@
 // src/components/QuranReader.jsx
 import { useEffect, useState } from 'react';
 import { BookOpen, Search, AlertCircle, RefreshCw, Volume2 } from 'lucide-react';
-import { fetchWithCache } from '../utils/apiCache';
 
 const SURAH_LIST_URL = 'https://api.alquran.cloud/v1/surah';
+const DB_NAME = 'DeenHubBD_QuranDB';
+const DB_VERSION = 1;
+const STORE_NAME = 'quran_cache';
+
+const memoryCache = new Map();
+let dbPromise = null;
+
+function openQuranDb() {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null);
+  }
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve) => {
+    try {
+      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+        }
+      };
+
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+      request.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+
+  return dbPromise;
+}
+
+async function getCachedQuran(key) {
+  if (memoryCache.has(key)) {
+    return memoryCache.get(key);
+  }
+
+  const db = await openQuranDb();
+  if (!db) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(key);
+
+      req.onsuccess = () => {
+        const value = req.result ? req.result.data : null;
+        if (value !== null && value !== undefined) {
+          memoryCache.set(key, value);
+        }
+        resolve(value);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function setCachedQuran(key, data) {
+  memoryCache.set(key, data);
+
+  const db = await openQuranDb();
+  if (!db) return;
+
+  await new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put({ key, data, cachedAt: Date.now() });
+
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function fetchQuranWithCache(key, url) {
+  const cached = await getCachedQuran(key);
+  if (cached && cached.code === 200 && Array.isArray(cached.data)) {
+    return cached;
+  }
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Network request failed (${response.status})`);
+  }
+
+  const json = await response.json();
+  if (!json || json.code !== 200 || !Array.isArray(json.data)) {
+    throw new Error('Unexpected Al Quran Cloud response format.');
+  }
+
+  await setCachedQuran(key, json);
+  return json;
+}
 
 export default function QuranReader() {
   const [surahs, setSurahs] = useState([]);
@@ -26,15 +128,14 @@ export default function QuranReader() {
       setListError('');
 
       try {
-        const json = await fetchWithCache('surah_list', SURAH_LIST_URL, null);
+        const res = await fetchQuranWithCache('surah_list', SURAH_LIST_URL);
         if (!active) return;
 
-        const list = Array.isArray(json?.data) ? json.data : [];
-        if (list.length === 0) {
-          throw new Error('Surah index unavailable.');
+        if (res.code !== 200 || !Array.isArray(res.data) || res.data.length === 0) {
+          throw new Error('Unable to load the 114-Surah list.');
         }
 
-        setSurahs(list);
+        setSurahs(res.data);
       } catch (err) {
         if (!active) return;
         setListError(err?.message || 'Failed to load Surah list.');
@@ -55,30 +156,34 @@ export default function QuranReader() {
   useEffect(() => {
     let active = true;
 
-    async function loadSurahEditions() {
+    async function loadSurah() {
       setSurahLoading(true);
       setSurahError('');
 
-      const cacheKey = `surah_${surahNum}`;
       const url = `https://api.alquran.cloud/v1/surah/${surahNum}/editions/quran-uthmani,bn.bengali,ar.alafasy`;
+      const cacheKey = `surah_bundle_${surahNum}`;
 
       try {
-        const json = await fetchWithCache(cacheKey, url, null);
+        const res = await fetchQuranWithCache(cacheKey, url);
         if (!active) return;
 
-        const editions = Array.isArray(json?.data) ? json.data : [];
-        if (editions.length < 3 || !Array.isArray(editions[0]?.ayahs)) {
-          throw new Error('Incomplete Surah editions returned.');
+        if (
+          res.code !== 200 ||
+          !Array.isArray(res.data) ||
+          res.data.length < 3 ||
+          !Array.isArray(res.data[0]?.ayahs)
+        ) {
+          throw new Error('Invalid Surah edition payload.');
         }
 
         setSurahBundle({
-          meta: editions[0],
-          arabicAyahs: editions[0].ayahs,
-          bengaliAyahs: editions[1]?.ayahs || [],
-          audioAyahs: editions[2]?.ayahs || [],
+          arabicAyahs: res.data[0].ayahs,
+          bengaliAyahs: Array.isArray(res.data[1]?.ayahs) ? res.data[1].ayahs : [],
+          audioAyahs: Array.isArray(res.data[2]?.ayahs) ? res.data[2].ayahs : [],
         });
       } catch (err) {
         if (!active) return;
+        setSurahBundle(null);
         setSurahError(err?.message || 'Failed to load Surah verses.');
       } finally {
         if (active) {
@@ -87,33 +192,30 @@ export default function QuranReader() {
       }
     }
 
-    loadSurahEditions();
+    loadSurah();
 
     return () => {
       active = false;
     };
   }, [surahNum, retryTick]);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredSurahs = surahs.filter((item) => {
-    if (!normalizedQuery) return true;
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredSurahs = surahs.filter((s) => {
+    if (!normalizedSearch) return true;
     return (
-      String(item.number).includes(normalizedQuery) ||
-      item.englishName?.toLowerCase().includes(normalizedQuery) ||
-      item.englishNameTranslation?.toLowerCase().includes(normalizedQuery) ||
-      item.name?.toLowerCase().includes(normalizedQuery)
+      String(s.number).includes(normalizedSearch) ||
+      s.englishName?.toLowerCase().includes(normalizedSearch) ||
+      s.name?.toLowerCase().includes(normalizedSearch)
     );
   });
 
-  const selectOptions =
+  const dropdownSurahs =
     filteredSurahs.length > 0
       ? filteredSurahs
-      : surahs.filter((item) => item.number === surahNum);
+      : surahs.filter((s) => s.number === surahNum);
 
-  const selectedMeta =
-    surahs.find((item) => item.number === surahNum) || surahBundle?.meta || null;
-
-  const ayahs = surahBundle?.arabicAyahs || [];
+  const currentSurahMeta = surahs.find((s) => s.number === surahNum) || null;
+  const arabicAyahs = surahBundle?.arabicAyahs || [];
 
   return (
     <div className="space-y-5">
@@ -121,17 +223,16 @@ export default function QuranReader() {
         <div>
           <div className="flex items-center gap-2 text-emerald-800 text-xs font-semibold uppercase tracking-wide">
             <BookOpen className="w-4 h-4 shrink-0" />
-            <span>Al-Quran · Uthmani + Bengali + Mishary Rashid</span>
+            <span>Al-Quran · IndexedDB Cached</span>
           </div>
           <h2 className="text-xl font-bold text-stone-900 mt-1">
-            {selectedMeta
-              ? `${selectedMeta.number}. ${selectedMeta.englishName} (${selectedMeta.name})`
+            {currentSurahMeta
+              ? `${currentSurahMeta.number}. ${currentSurahMeta.englishName} (${currentSurahMeta.name})`
               : `Surah ${surahNum}`}
           </h2>
-          {selectedMeta && (
+          {currentSurahMeta && (
             <p className="text-xs text-stone-500 mt-0.5">
-              {selectedMeta.englishNameTranslation} · {selectedMeta.revelationType} ·{' '}
-              {selectedMeta.numberOfAyahs} Ayahs
+              {currentSurahMeta.numberOfAyahs} Ayahs
             </p>
           )}
         </div>
@@ -145,7 +246,7 @@ export default function QuranReader() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Surah..."
-              aria-label="Search Surah by name or number"
+              aria-label="Search Surah"
               className="w-full rounded-xl border border-stone-300 bg-stone-50 pl-9 pr-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </label>
@@ -156,13 +257,13 @@ export default function QuranReader() {
               value={surahNum}
               disabled={listLoading && surahs.length === 0}
               onChange={(e) => setSurahNum(Number(e.target.value))}
-              aria-label="Select Surah from 114 chapters"
+              aria-label="Select Surah"
               className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer disabled:opacity-60"
             >
-              {selectOptions.length > 0 ? (
-                selectOptions.map((item) => (
-                  <option key={item.number} value={item.number}>
-                    {item.number}. {item.englishName} ({item.name})
+              {dropdownSurahs.length > 0 ? (
+                dropdownSurahs.map((s) => (
+                  <option key={s.number} value={s.number}>
+                    {s.number}. {s.englishName} ({s.name})
                   </option>
                 ))
               ) : (
@@ -225,17 +326,17 @@ export default function QuranReader() {
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-800 cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Retry Surah</span>
+            <span>Retry</span>
           </button>
         </div>
       )}
 
-      {!surahLoading && !surahError && ayahs.length > 0 && (
+      {!surahLoading && !surahError && arabicAyahs.length > 0 && (
         <div className="space-y-4">
-          {ayahs.map((ayah, idx) => {
-            const bnText = surahBundle.bengaliAyahs[idx]?.text || '';
-            const audioSrc = surahBundle.audioAyahs[idx]?.audio || '';
+          {arabicAyahs.map((ayah, idx) => {
             const ayahNumber = ayah.numberInSurah ?? idx + 1;
+            const bengaliText = surahBundle.bengaliAyahs[idx]?.text || '';
+            const audioUrl = surahBundle.audioAyahs[idx]?.audio || '';
 
             return (
               <article
@@ -246,10 +347,10 @@ export default function QuranReader() {
                   <span className="inline-flex items-center justify-center rounded-full bg-emerald-900 text-white text-xs font-bold px-3 py-1 tabular-nums">
                     Ayah {ayahNumber}
                   </span>
-                  {audioSrc && (
+                  {audioUrl && (
                     <span className="inline-flex items-center gap-1 text-xs text-stone-500">
                       <Volume2 className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>Alafasy</span>
+                      <span>ar.alafasy</span>
                     </span>
                   )}
                 </div>
@@ -262,21 +363,21 @@ export default function QuranReader() {
                   {ayah.text}
                 </p>
 
-                {bnText && (
+                {bengaliText && (
                   <p
                     lang="bn"
                     className="text-sm sm:text-base leading-relaxed text-stone-700 border-t border-stone-200/80 pt-3"
                   >
-                    {bnText}
+                    {bengaliText}
                   </p>
                 )}
 
-                {audioSrc && (
+                {audioUrl && (
                   <div className="pt-1">
                     <audio
                       controls
                       preload="none"
-                      src={audioSrc}
+                      src={audioUrl}
                       className="w-full h-10"
                     >
                       Your browser does not support the audio element.

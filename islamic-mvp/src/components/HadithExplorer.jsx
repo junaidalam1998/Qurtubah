@@ -8,7 +8,6 @@ import {
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
-import { fetchWithCache } from '../utils/apiCache';
 
 const BOOKS = [
   { id: 'bukhari', label: 'Sahih al-Bukhari' },
@@ -20,40 +19,34 @@ const LANGUAGES = [
   { code: 'eng', label: 'English' },
 ];
 
-function extractHadithBody(payload) {
-  if (!payload || typeof payload !== 'object') return null;
+const hadithMemoryCache = new Map();
 
-  const entry =
-    payload.hadith && typeof payload.hadith === 'object'
-      ? payload.hadith
-      : Array.isArray(payload.hadiths) && payload.hadiths.length > 0
-      ? payload.hadiths[0]
-      : payload;
+function readSessionHadith(cacheKey) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return null;
+    const raw = window.sessionStorage.getItem(cacheKey);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
 
-  if (!entry || typeof entry !== 'object') return null;
+function writeSessionHadith(cacheKey, value) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    window.sessionStorage.setItem(cacheKey, JSON.stringify(value));
+  } catch {
+    // Ignore sessionStorage quota or privacy mode errors
+  }
+}
 
-  const text =
-    entry.text ||
-    entry.body ||
-    entry.hadith_text ||
-    entry.translation ||
-    entry.content ||
-    '';
-
-  const narrator =
-    entry.narrator ||
-    entry.grades?.[0]?.name ||
-    entry.reference?.book ||
-    entry.chapter ||
-    '';
-
-  const number = entry.hadithnumber ?? entry.number ?? entry.id ?? null;
-
-  return {
-    text: typeof text === 'string' ? text.trim() : '',
-    narrator: typeof narrator === 'string' ? narrator.trim() : '',
-    number,
-  };
+function formatGrade(gradeEntry) {
+  if (!gradeEntry || typeof gradeEntry !== 'object') return '';
+  const name = typeof gradeEntry.name === 'string' ? gradeEntry.name.trim() : '';
+  const grade = typeof gradeEntry.grade === 'string' ? gradeEntry.grade.trim() : '';
+  if (name && grade) return `${name}: ${grade}`;
+  return grade || name;
 }
 
 export default function HadithExplorer() {
@@ -62,9 +55,11 @@ export default function HadithExplorer() {
   const [hadithNum, setHadithNum] = useState(1);
   const [jumpInput, setJumpInput] = useState('1');
 
-  const [hadithData, setHadithData] = useState(null);
+  const [hadithItem, setHadithItem] = useState(null);
+  const [metadata, setMetadata] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notFound, setNotFound] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
 
   const edition = `${lang}-${book}`;
@@ -79,24 +74,69 @@ export default function HadithExplorer() {
     async function loadHadith() {
       setLoading(true);
       setError('');
+      setNotFound(false);
 
-      const cacheKey = `hadith_${edition}_${hadithNum}`;
-      const url = `https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/${edition}/${hadithNum}.json`;
+      const cacheKey = `hadith_cdn_${edition}_${hadithNum}`;
+
+      if (hadithMemoryCache.has(cacheKey)) {
+        const memCached = hadithMemoryCache.get(cacheKey);
+        if (!active) return;
+        setHadithItem(memCached.hadith);
+        setMetadata(memCached.metadata || null);
+        setLoading(false);
+        return;
+      }
+
+      const sessionCached = readSessionHadith(cacheKey);
+      if (sessionCached && sessionCached.hadith) {
+        hadithMemoryCache.set(cacheKey, sessionCached);
+        if (!active) return;
+        setHadithItem(sessionCached.hadith);
+        setMetadata(sessionCached.metadata || null);
+        setLoading(false);
+        return;
+      }
+
+      const url = `https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/${edition}/${hadithNum}.min.json`;
 
       try {
-        const json = await fetchWithCache(cacheKey, url, null);
+        const response = await fetch(url);
         if (!active) return;
 
-        const parsed = extractHadithBody(json);
-        if (!parsed || !parsed.text) {
-          throw new Error('Hadith text not found for this number.');
+        if (response.status === 404) {
+          setHadithItem(null);
+          setNotFound(true);
+          return;
         }
 
-        setHadithData(parsed);
+        if (!response.ok) {
+          throw new Error(`Unable to fetch Hadith (HTTP ${response.status}).`);
+        }
+
+        const json = await response.json();
+        if (!active) return;
+
+        const firstHadith = Array.isArray(json?.hadiths) ? json.hadiths[0] : null;
+        if (!firstHadith || typeof firstHadith.text !== 'string' || !firstHadith.text.trim()) {
+          setHadithItem(null);
+          setNotFound(true);
+          return;
+        }
+
+        const payloadToCache = {
+          hadith: firstHadith,
+          metadata: json.metadata || null,
+        };
+
+        hadithMemoryCache.set(cacheKey, payloadToCache);
+        writeSessionHadith(cacheKey, payloadToCache);
+
+        setHadithItem(firstHadith);
+        setMetadata(json.metadata || null);
       } catch (err) {
         if (!active) return;
-        setHadithData(null);
-        setError(err?.message || 'Unable to load Hadith.');
+        setHadithItem(null);
+        setError(err?.message || 'Failed to load Hadith.');
       } finally {
         if (active) {
           setLoading(false);
@@ -122,8 +162,21 @@ export default function HadithExplorer() {
     }
   }
 
-  const currentBookLabel = BOOKS.find((b) => b.id === book)?.label || 'Sahih al-Bukhari';
-  const currentLangLabel = LANGUAGES.find((l) => l.code === lang)?.label || 'Bengali';
+  const currentBookLabel =
+    BOOKS.find((b) => b.id === book)?.label || 'Sahih al-Bukhari';
+  const currentLangLabel =
+    LANGUAGES.find((l) => l.code === lang)?.label || 'Bengali';
+
+  const gradeSummary = Array.isArray(hadithItem?.grades)
+    ? hadithItem.grades.map(formatGrade).filter(Boolean).join(' · ')
+    : '';
+
+  const refBook = hadithItem?.reference?.book;
+  const refHadith = hadithItem?.reference?.hadith;
+  const referenceText =
+    refBook !== undefined && refHadith !== undefined
+      ? `Book ${refBook}, Hadith ${refHadith}`
+      : '';
 
   return (
     <div className="space-y-5">
@@ -137,22 +190,23 @@ export default function HadithExplorer() {
             {currentBookLabel} — #{hadithNum}
           </h2>
           <p className="text-xs text-stone-500 mt-0.5">
-            Language: {currentLangLabel} · Cached permanently in browser storage
+            {metadata?.name ? `${metadata.name} · ` : ''}
+            {currentLangLabel} · Instant memory &amp; session cache
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
             {BOOKS.map((item) => {
-              const active = book === item.id;
+              const isSelected = book === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setBook(item.id)}
-                  aria-pressed={active}
+                  aria-pressed={isSelected}
                   className={`rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                    active
+                    isSelected
                       ? 'bg-emerald-900 text-white shadow-2xs'
                       : 'text-stone-700 hover:text-stone-900'
                   }`}
@@ -165,15 +219,15 @@ export default function HadithExplorer() {
 
           <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
             {LANGUAGES.map((item) => {
-              const active = lang === item.code;
+              const isSelected = lang === item.code;
               return (
                 <button
                   key={item.code}
                   type="button"
                   onClick={() => setLang(item.code)}
-                  aria-pressed={active}
+                  aria-pressed={isSelected}
                   className={`rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                    active
+                    isSelected
                       ? 'bg-emerald-900 text-white shadow-2xs'
                       : 'text-stone-700 hover:text-stone-900'
                   }`}
@@ -234,14 +288,36 @@ export default function HadithExplorer() {
 
       {loading && (
         <div className="rounded-2xl border border-stone-200 bg-stone-50 p-6 animate-pulse space-y-3">
-          <div className="h-4 w-32 rounded bg-stone-200" />
+          <div className="h-4 w-36 rounded bg-stone-200" />
           <div className="h-4 w-full rounded bg-stone-200" />
           <div className="h-4 w-11/12 rounded bg-stone-200" />
           <div className="h-4 w-4/5 rounded bg-stone-200" />
         </div>
       )}
 
-      {!loading && error && (
+      {!loading && notFound && (
+        <div
+          role="status"
+          className="rounded-2xl bg-amber-50 border border-amber-200/90 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-amber-950"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span className="font-medium">
+              Hadith #{hadithNum} not found in this edition
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setHadithNum((n) => n + 1)}
+            className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 cursor-pointer shrink-0"
+          >
+            <span>Try #{hadithNum + 1}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {!loading && !notFound && error && (
         <div
           role="alert"
           className="rounded-2xl bg-red-50 border border-red-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-red-900"
@@ -261,29 +337,32 @@ export default function HadithExplorer() {
         </div>
       )}
 
-      {!loading && !error && hadithData && (
+      {!loading && !notFound && !error && hadithItem && (
         <article
           lang={lang === 'ben' ? 'bn' : 'en'}
           className="rounded-2xl border border-stone-200 bg-stone-50/70 p-5 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
             <span className="inline-flex items-center rounded-full bg-emerald-900 px-3 py-1 text-xs font-bold text-white tabular-nums">
-              {currentBookLabel} · Hadith {hadithData.number ?? hadithNum}
+              {currentBookLabel} · Hadith #{hadithItem.hadithnumber ?? hadithNum}
             </span>
-            <span className="text-xs font-medium text-stone-500 uppercase tracking-wide">
-              {edition}
-            </span>
+            {referenceText && (
+              <span className="text-xs font-medium text-stone-600 tabular-nums">
+                {referenceText}
+              </span>
+            )}
           </div>
 
-          {hadithData.narrator && (
-            <p className="text-xs sm:text-sm font-semibold text-emerald-900 bg-emerald-50/90 border border-emerald-200/80 rounded-xl px-3.5 py-2">
-              {hadithData.narrator}
-            </p>
-          )}
-
           <p className="text-sm sm:text-base leading-relaxed text-stone-800 whitespace-pre-line">
-            {hadithData.text}
+            {hadithItem.text}
           </p>
+
+          {gradeSummary && (
+            <div className="pt-3 border-t border-stone-200/80 text-xs text-stone-600">
+              <span className="font-semibold text-stone-800">Grading: </span>
+              <span>{gradeSummary}</span>
+            </div>
+          )}
         </article>
       )}
     </div>
