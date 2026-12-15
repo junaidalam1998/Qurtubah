@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { BookOpen, ScrollText, Calendar, Calculator } from 'lucide-react';
+import { BookOpen, ScrollText, Calendar, Calculator, Fingerprint } from 'lucide-react';
 import PrayerHeader from './components/PrayerHeader';
 import QuranReader from './components/QuranReader';
 import HadithExplorer from './components/HadithExplorer';
 import RamadanCalendar from './components/RamadanCalendar';
 import ZakatCalculator from './components/ZakatCalculator';
+import TasbihCounter from './components/TasbihCounter';
 
 const NAV_TABS = [
   { id: 'quran', label: 'Al-Quran', icon: BookOpen },
   { id: 'hadith', label: 'Hadith', icon: ScrollText },
   { id: 'calendar', label: 'Ramadan / Hijri', icon: Calendar },
   { id: 'zakat', label: 'Zakat (BDT)', icon: Calculator },
+  { id: 'tasbih', label: 'Tasbih', icon: Fingerprint },
 ];
 
 export default function App() {
@@ -27,7 +29,7 @@ export default function App() {
 
         <nav
           aria-label="Primary sections"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
+          className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
         >
           {NAV_TABS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
@@ -57,6 +59,7 @@ export default function App() {
             <RamadanCalendar selectedDistrict={selectedDistrict} />
           )}
           {activeTab === 'zakat' && <ZakatCalculator />}
+          {activeTab === 'tasbih' && <TasbihCounter />}
         </main>
       </div>
     </div>
