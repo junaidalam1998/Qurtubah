@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   BookOpen,
+  BookMarked,
   Play,
   Pause,
   Copy,
@@ -19,6 +20,7 @@ import {
   Hash,
   Type,
   Languages,
+  X,
 } from 'lucide-react';
 
 // ============================================================================
@@ -99,7 +101,6 @@ function stripLeadingBasmalah(arabicText, surahNum, numberInSurah) {
     return arabicText;
   }
 
-  // Exact Uthmani & common Unicode variants of Basmalah prepended by AlQuran Cloud
   const exactPrefixes = [
     'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
     'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
@@ -118,7 +119,6 @@ function stripLeadingBasmalah(arabicText, surahNum, numberInSurah) {
     }
   }
 
-  // Regex fallback matching Basmalah with arbitrary tashkeel/wasla/dagger alif/tatweel
   const basmalahRegex =
     /^\s*ب[\u064B-\u065F\u0670\u0640]*س[\u064B-\u065F\u0670\u0640]*م[\u064B-\u065F\u0670\u0640]*\s+[ٱا][\u064B-\u065F\u0670\u0640]*ل[\u064B-\u065F\u0670\u0640]*ل[\u064B-\u065F\u0670\u0640]*ه[\u064B-\u065F\u0670\u0640]*\s+[ٱا][\u064B-\u065F\u0670\u0640]*ل[\u064B-\u065F\u0670\u0640]*ر[\u064B-\u065F\u0670\u0640]*ح[\u064B-\u065F\u0670\u0640]*م[\u064B-\u065F\u0670\u0640]*[ٰا]?[\u064B-\u065F\u0670\u0640]*ن[\u064B-\u065F\u0670\u0640]*\s+[ٱا][\u064B-\u065F\u0670\u0640]*ل[\u064B-\u065F\u0670\u0640]*ر[\u064B-\u065F\u0670\u0640]*ح[\u064B-\u065F\u0670\u0640]*ي[\u064B-\u065F\u0670\u0640]*م[\u064B-\u065F\u0670\u0640]*\s*/u;
 
@@ -135,6 +135,118 @@ function toArabicIndicDigits(num) {
     .split('')
     .map((ch) => (/\d/.test(ch) ? arabicDigits[Number(ch)] : ch))
     .join('');
+}
+
+// ============================================================================
+// Tafsir Editions, Normalizer & Safe HTML Sanitization
+// ============================================================================
+const TAFSIR_EDITIONS = {
+  bn: {
+    lang: 'bn',
+    shortLabel: 'বাংলা',
+    slug: 'bn-tafsir-abu-bakr-zakaria',
+    fallbackSlug: 'bn-tafisr-fathul-majid',
+    title: 'তাফসীর আবু বকর যাকারিয়া (বাংলা)',
+  },
+  en: {
+    lang: 'en',
+    shortLabel: 'English',
+    slug: 'en-tafisr-ibn-kathir',
+    fallbackSlug: null,
+    title: 'Tafsir Ibn Kathir (English)',
+  },
+};
+
+function buildTafsirSurahBaseUrl(tafsirSlug, surahNum, ref = 'v1.2.3') {
+  return (
+    'https://' +
+    'cdn.jsdelivr.net/gh/spa5k/tafsir_api@' +
+    ref +
+    '/tafsir/' +
+    tafsirSlug +
+    '/' +
+    surahNum
+  );
+}
+
+function normalizeTafsirJson(json, fallbackAyahNum = null) {
+  const lookup = {};
+  if (!json) return lookup;
+
+  if (Array.isArray(json?.ayahs)) {
+    for (const item of json.ayahs) {
+      if (!item || typeof item !== 'object') continue;
+      const num = Number(item.ayah ?? item.numberInSurah);
+      if (!Number.isNaN(num) && num > 0) {
+        lookup[num] = item.text || item.tafsir || '';
+      }
+    }
+    return lookup;
+  }
+
+  if (Array.isArray(json)) {
+    json.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const num = Number(item.ayah ?? item.numberInSurah ?? idx + 1);
+      if (!Number.isNaN(num) && num > 0) {
+        lookup[num] = item.text || item.tafsir || '';
+      }
+    });
+    return lookup;
+  }
+
+  if (typeof json === 'object') {
+    if (typeof json.text === 'string') {
+      const targetNum = Number(json.ayah ?? json.numberInSurah ?? fallbackAyahNum ?? 1);
+      if (!Number.isNaN(targetNum) && targetNum > 0) {
+        lookup[targetNum] = json.text;
+      }
+      return lookup;
+    }
+
+    for (const [key, val] of Object.entries(json)) {
+      if (/^\d+$/.test(key)) {
+        const num = Number(key);
+        if (num > 0) {
+          lookup[num] =
+            typeof val === 'string'
+              ? val
+              : val && typeof val === 'object'
+              ? val.text || val.tafsir || ''
+              : '';
+        }
+      }
+    }
+  }
+
+  return lookup;
+}
+
+function sanitizeTafsirParagraphs(rawHtmlOrText) {
+  if (!rawHtmlOrText || typeof rawHtmlOrText !== 'string') return [];
+
+  let normalized = rawHtmlOrText
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/\s*(p|div|h[1-6]|li|blockquote)\s*>/gi, '\n\n')
+    .replace(/<\s*(p|div|h[1-6]|li|blockquote)[^>]*>/gi, '');
+
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(`<div>${normalized}</div>`, 'text/html');
+      normalized = doc.body.textContent || '';
+    } catch {
+      normalized = normalized.replace(/<[^>]+>/g, '');
+    }
+  } else {
+    normalized = normalized.replace(/<[^>]+>/g, '');
+  }
+
+  return normalized
+    .replace(/\r\n/g, '\n')
+    .split(/\n\s*\n/)
+    .map((block) => block.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean);
 }
 
 // ============================================================================
@@ -178,6 +290,13 @@ export default function QuranReader() {
   const [showYusufAli, setShowYusufAli] = useState(false);
   const [ayahJumpInput, setAyahJumpInput] = useState('');
   const [showMobileSettings, setShowMobileSettings] = useState(false);
+
+  // On-Demand Tafsir State
+  const [openTafsirAyahNum, setOpenTafsirAyahNum] = useState(null);
+  const [tafsirLang, setTafsirLang] = useState('bn');
+  const [tafsirCache, setTafsirCache] = useState({});
+  const [loadingTafsirKey, setLoadingTafsirKey] = useState(null);
+  const [tafsirErrorByKey, setTafsirErrorByKey] = useState({});
 
   // Audio Playback State
   const audioRef = useRef(null);
@@ -253,7 +372,6 @@ export default function QuranReader() {
 
   // 2. Load Active Multi-Edition Surah (IndexedDB first, then AlQuran Cloud API)
   const loadSurah = useCallback(async (surahNum) => {
-    // Stop any playing audio when switching Surahs
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
@@ -261,6 +379,7 @@ export default function QuranReader() {
     }
     setPlayingAyahNum(null);
     setIsAudioPlaying(false);
+    setOpenTafsirAyahNum(null);
     setError(null);
     setLoadingSurah(true);
     setIsCachedSource(false);
@@ -293,15 +412,12 @@ export default function QuranReader() {
         throw new Error('Incomplete edition data returned by AlQuran Cloud.');
       }
 
-      // Exact edition indices:
-      // [0] = Arabic Uthmani, [1] = Bengali, [2] = Sahih Intl, [3] = Yusuf Ali, [4] = Alafasy Audio
       const arabicEd = json.data[0];
       const bengaliEd = json.data[1];
       const sahihEd = json.data[2];
       const yusufEd = json.data[3];
       const audioEd = json.data[4];
 
-      // Build lookup maps by numberInSurah for guaranteed alignment
       const bengaliMap = new Map(bengaliEd.ayahs.map((a) => [a.numberInSurah, a.text]));
       const sahihMap = new Map(sahihEd.ayahs.map((a) => [a.numberInSurah, a.text]));
       const yusufMap = new Map(yusufEd.ayahs.map((a) => [a.numberInSurah, a.text]));
@@ -354,6 +470,173 @@ export default function QuranReader() {
   useEffect(() => {
     loadSurah(selectedSurahNum);
   }, [selectedSurahNum, loadSurah]);
+
+  // Helper: fetch a URL and return parsed JSON or null if non-OK
+  const fetchJsonOrNull = useCallback(async (url) => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // 3. On-Demand Tafsir Loader (@v1.2.3 -> @main, slug fallback, single-ayah fallback)
+  const ensureTafsirLoaded = useCallback(
+    async (surahNum, langCode, targetAyahNum = null, forceRefresh = false) => {
+      const edition = TAFSIR_EDITIONS[langCode] || TAFSIR_EDITIONS.bn;
+      const primarySlug = edition.slug;
+      const memoryKey = `${primarySlug}_${surahNum}`;
+      const dbKey = 'tafsir_v1_' + primarySlug + '_' + surahNum;
+
+      const existingMap =
+        !forceRefresh && tafsirCache[memoryKey] ? tafsirCache[memoryKey] : null;
+
+      // If we already have the Surah map (and either no specific ayah requested or ayah already present)
+      if (
+        existingMap &&
+        (targetAyahNum === null ||
+          Object.prototype.hasOwnProperty.call(existingMap, Number(targetAyahNum)))
+      ) {
+        setTafsirErrorByKey((prev) => {
+          const next = { ...prev };
+          delete next[memoryKey];
+          return next;
+        });
+        return existingMap;
+      }
+
+      setLoadingTafsirKey(memoryKey);
+      setTafsirErrorByKey((prev) => {
+        const next = { ...prev };
+        delete next[memoryKey];
+        return next;
+      });
+
+      try {
+        let mapData = existingMap ? { ...existingMap } : null;
+
+        if (!mapData && !forceRefresh) {
+          const cachedFromDb = await getFromDB(dbKey);
+          if (cachedFromDb && typeof cachedFromDb === 'object') {
+            mapData = { ...cachedFromDb };
+          }
+        }
+
+        const slugsToTry = [primarySlug];
+        if (edition.fallbackSlug && edition.fallbackSlug !== primarySlug) {
+          slugsToTry.push(edition.fallbackSlug);
+        }
+        const refsToTry = ['v1.2.3', 'main'];
+
+        // Try Surah-level endpoint across candidate slugs and tag refs if mapData is empty
+        if (!mapData || Object.keys(mapData).length === 0) {
+          let foundSurahMap = null;
+          for (const slug of slugsToTry) {
+            for (const ref of refsToTry) {
+              const surahBaseUrl = buildTafsirSurahBaseUrl(slug, surahNum, ref);
+              const json = await fetchJsonOrNull(`${surahBaseUrl}.json`);
+              const normalized = normalizeTafsirJson(json);
+              if (Object.keys(normalized).length > 0) {
+                foundSurahMap = normalized;
+                break;
+              }
+            }
+            if (foundSurahMap) break;
+          }
+          if (foundSurahMap) {
+            mapData = foundSurahMap;
+          }
+        }
+
+        // Single-ayah fallback if Surah-level failed/yielded 0 entries or specific ayah is missing
+        const ayahNumToFetch = Number(targetAyahNum);
+        const needsSingleAyah =
+          !Number.isNaN(ayahNumToFetch) &&
+          ayahNumToFetch > 0 &&
+          (!mapData ||
+            Object.keys(mapData).length === 0 ||
+            !Object.prototype.hasOwnProperty.call(mapData, ayahNumToFetch));
+
+        if (needsSingleAyah) {
+          let singleText = null;
+          for (const slug of slugsToTry) {
+            for (const ref of refsToTry) {
+              const baseUrl = buildTafsirSurahBaseUrl(slug, surahNum, ref);
+              const ayahJson = await fetchJsonOrNull(`${baseUrl}/${ayahNumToFetch}.json`);
+              if (ayahJson && typeof ayahJson.text === 'string' && ayahJson.text.trim()) {
+                singleText = ayahJson.text;
+                break;
+              }
+              const normAyah = normalizeTafsirJson(ayahJson, ayahNumToFetch);
+              if (normAyah[ayahNumToFetch]) {
+                singleText = normAyah[ayahNumToFetch];
+                break;
+              }
+            }
+            if (singleText !== null) break;
+          }
+
+          if (singleText !== null) {
+            mapData = {
+              ...(mapData || {}),
+              [ayahNumToFetch]: singleText,
+            };
+          }
+        }
+
+        if (!mapData || Object.keys(mapData).length === 0) {
+          throw new Error(
+            'Tafsir unavailable offline or network request failed. Please retry.'
+          );
+        }
+
+        await saveToDB(dbKey, mapData);
+        setTafsirCache((prev) => ({ ...prev, [memoryKey]: mapData }));
+        setLoadingTafsirKey(null);
+        return mapData;
+      } catch (err) {
+        const message =
+          err?.message ||
+          'Tafsir unavailable offline or network request failed. Please retry.';
+        setTafsirErrorByKey((prev) => ({ ...prev, [memoryKey]: message }));
+        setLoadingTafsirKey(null);
+        return null;
+      }
+    },
+    [tafsirCache, fetchJsonOrNull]
+  );
+
+  // Trigger Tafsir load when opening or switching Tafsir language while open
+  useEffect(() => {
+    if (openTafsirAyahNum !== null) {
+      ensureTafsirLoaded(selectedSurahNum, tafsirLang, openTafsirAyahNum, false);
+    }
+  }, [openTafsirAyahNum, selectedSurahNum, tafsirLang, ensureTafsirLoaded]);
+
+  const handleToggleTafsir = useCallback(
+    (ayahNumber) => {
+      setOpenTafsirAyahNum((prev) => {
+        if (prev === ayahNumber) {
+          return null;
+        }
+        ensureTafsirLoaded(selectedSurahNum, tafsirLang, ayahNumber, false);
+        return ayahNumber;
+      });
+    },
+    [ensureTafsirLoaded, selectedSurahNum, tafsirLang]
+  );
+
+  const handleSwitchTafsirLang = useCallback(
+    (nextLang) => {
+      setTafsirLang(nextLang);
+      if (openTafsirAyahNum !== null) {
+        ensureTafsirLoaded(selectedSurahNum, nextLang, openTafsirAyahNum, false);
+      }
+    },
+    [ensureTafsirLoaded, openTafsirAyahNum, selectedSurahNum]
+  );
 
   // Filtered Surah List for Searchable Dropdown
   const filteredSurahs = useMemo(() => {
@@ -416,7 +699,6 @@ export default function QuranReader() {
       const audioEl = audioRef.current;
       if (!audioEl || !ayah.audio) return;
 
-      // Toggle pause/resume if clicking the currently loaded Ayah
       if (playingAyahNum === ayah.numberInSurah) {
         if (isAudioPlaying) {
           audioEl.pause();
@@ -432,7 +714,6 @@ export default function QuranReader() {
         return;
       }
 
-      // Load and play new Ayah
       setPlayingAyahNum(ayah.numberInSurah);
       setIsAudioPlaying(true);
       scrollToAyah(ayah.numberInSurah);
@@ -476,7 +757,6 @@ export default function QuranReader() {
         setIsAudioPlaying(false);
       }
     } else {
-      // Reached end of Surah
       setIsAudioPlaying(false);
       setPlayingAyahNum(null);
     }
@@ -509,7 +789,6 @@ export default function QuranReader() {
         setCopiedAyahNum((prev) => (prev === ayah.numberInSurah ? null : prev));
       }, 2000);
     } catch {
-      // Fallback textarea copy
       const textarea = document.createElement('textarea');
       textarea.value = formattedText;
       document.body.appendChild(textarea);
@@ -532,6 +811,8 @@ export default function QuranReader() {
   };
 
   const atLeastOneTranslationActive = showBengali || showSahih || showYusufAli;
+  const activeTafsirEdition = TAFSIR_EDITIONS[tafsirLang] || TAFSIR_EDITIONS.bn;
+  const activeTafsirKey = `${activeTafsirEdition.slug}_${selectedSurahNum}`;
 
   return (
     <div className="min-h-screen bg-stone-100 text-stone-800 pb-16 selection:bg-emerald-800 selection:text-amber-200">
@@ -1039,6 +1320,15 @@ export default function QuranReader() {
               const isCurrentAyah = playingAyahNum === ayah.numberInSurah;
               const isPlayingNow = isCurrentAyah && isAudioPlaying;
               const isCopied = copiedAyahNum === ayah.numberInSurah;
+              const isTafsirOpen = openTafsirAyahNum === ayah.numberInSurah;
+
+              const isTafsirLoading = loadingTafsirKey === activeTafsirKey;
+              const tafsirError = tafsirErrorByKey[activeTafsirKey];
+              const surahTafsirMap = tafsirCache[activeTafsirKey];
+              const rawTafsirText = surahTafsirMap
+                ? surahTafsirMap[ayah.numberInSurah]
+                : undefined;
+              const tafsirParagraphs = sanitizeTafsirParagraphs(rawTafsirText);
 
               return (
                 <article
@@ -1054,7 +1344,7 @@ export default function QuranReader() {
                   }`}
                 >
                   {/* Top Action Bar of Ayah Card */}
-                  <div className="flex items-center justify-between gap-3 pb-4 mb-4 border-b border-stone-100">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-stone-100">
                     <div className="flex items-center gap-2.5">
                       <span className="inline-flex items-center justify-center px-3 py-1 rounded-xl bg-emerald-950 text-amber-300 text-xs font-bold tracking-wide shadow-xs">
                         {selectedSurahNum}:{ayah.numberInSurah}
@@ -1070,7 +1360,7 @@ export default function QuranReader() {
                       )}
                     </div>
 
-                    {/* Play/Pause & Copy Buttons */}
+                    {/* Play/Pause, Tafsir & Copy Buttons */}
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1098,6 +1388,21 @@ export default function QuranReader() {
                             <span>Play</span>
                           </>
                         )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTafsir(ayah.numberInSurah)}
+                        aria-expanded={isTafsirOpen}
+                        aria-label={`Toggle Tafsir for Ayah ${ayah.numberInSurah}`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                          isTafsirOpen
+                            ? 'bg-emerald-900 text-amber-300 shadow-sm'
+                            : 'bg-stone-100 hover:bg-emerald-900 text-stone-700 hover:text-amber-300'
+                        }`}
+                      >
+                        <BookMarked className="w-3.5 h-3.5" />
+                        <span>Tafsir</span>
                       </button>
 
                       <button
@@ -1143,7 +1448,6 @@ export default function QuranReader() {
                   {/* Translations Stack */}
                   {atLeastOneTranslationActive && (
                     <div className="mt-5 pt-4 border-t border-stone-100 space-y-3.5">
-                      {/* Bengali Translation (bn.bengali) */}
                       {showBengali && ayah.bengali && (
                         <div className="pl-3.5 border-l-2 border-emerald-700">
                           <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-800 mb-0.5">
@@ -1158,7 +1462,6 @@ export default function QuranReader() {
                         </div>
                       )}
 
-                      {/* English Sahih International (en.sahih) */}
                       {showSahih && ayah.sahih && (
                         <div className="pl-3.5 border-l-2 border-amber-500">
                           <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-0.5">
@@ -1170,7 +1473,6 @@ export default function QuranReader() {
                         </div>
                       )}
 
-                      {/* English Yusuf Ali (en.yusufali) */}
                       {showYusufAli && ayah.yusufAli && (
                         <div className="pl-3.5 border-l-2 border-teal-700">
                           <span className="block text-[11px] font-semibold uppercase tracking-wider text-teal-800 mb-0.5">
@@ -1179,6 +1481,116 @@ export default function QuranReader() {
                           <p className="text-sm sm:text-[15px] text-stone-600 leading-relaxed italic">
                             {ayah.yusufAli}
                           </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Expandable On-Demand Tafsir Panel */}
+                  {isTafsirOpen && (
+                    <div
+                      role="region"
+                      aria-label={`Tafsir for Surah ${selectedSurahNum} Ayah ${ayah.numberInSurah}`}
+                      className="mt-5 rounded-2xl bg-emerald-50/60 border border-emerald-200/90 p-4 sm:p-5"
+                    >
+                      {/* Panel Header */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3.5 border-b border-emerald-200/70">
+                        <div className="flex items-center gap-2">
+                          <BookMarked className="w-4 h-4 text-emerald-800 shrink-0" />
+                          <h3 className="text-xs sm:text-sm font-bold text-emerald-950">
+                            {activeTafsirEdition.title} • {selectedSurahNum}:{ayah.numberInSurah}
+                          </h3>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {/* Tafsir Language Toggle Pills */}
+                          <div className="flex items-center bg-white p-0.5 rounded-xl border border-emerald-200">
+                            <button
+                              type="button"
+                              onClick={() => handleSwitchTafsirLang('bn')}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                tafsirLang === 'bn'
+                                  ? 'bg-emerald-900 text-amber-300'
+                                  : 'text-stone-700 hover:text-emerald-950'
+                              }`}
+                            >
+                              বাংলা
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSwitchTafsirLang('en')}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                tafsirLang === 'en'
+                                  ? 'bg-emerald-900 text-amber-300'
+                                  : 'text-stone-700 hover:text-emerald-950'
+                              }`}
+                            >
+                              English
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setOpenTafsirAyahNum(null)}
+                            aria-label="Close Tafsir panel"
+                            className="p-1.5 rounded-xl bg-white hover:bg-emerald-900 text-stone-600 hover:text-amber-300 border border-emerald-200 transition cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Tafsir Loading Skeleton */}
+                      {isTafsirLoading && (
+                        <div className="space-y-2.5 py-2 animate-pulse">
+                          <div className="h-4 bg-emerald-200/60 rounded w-full" />
+                          <div className="h-4 bg-emerald-200/60 rounded w-11/12" />
+                          <div className="h-4 bg-emerald-200/60 rounded w-4/5" />
+                        </div>
+                      )}
+
+                      {/* Tafsir Error State */}
+                      {!isTafsirLoading && tafsirError && (
+                        <div className="rounded-xl bg-white border border-red-200 p-4 text-center">
+                          <p className="text-xs sm:text-sm font-medium text-red-700">
+                            {tafsirError}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              ensureTafsirLoaded(
+                                selectedSurahNum,
+                                tafsirLang,
+                                ayah.numberInSurah,
+                                true
+                              )
+                            }
+                            className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5 text-amber-300" />
+                            <span>Retry Tafsir</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Tafsir Commentary Body */}
+                      {!isTafsirLoading && !tafsirError && surahTafsirMap && (
+                        <div>
+                          {tafsirParagraphs.length > 0 ? (
+                            <div
+                              lang={activeTafsirEdition.lang}
+                              className="space-y-3 text-sm sm:text-[15.5px] text-stone-800 leading-relaxed"
+                            >
+                              {tafsirParagraphs.map((para, pIdx) => (
+                                <p key={pIdx}>{para}</p>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs sm:text-sm text-stone-600 italic">
+                              Commentary for this Ayah is combined with the preceding/following
+                              verse in this edition.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
