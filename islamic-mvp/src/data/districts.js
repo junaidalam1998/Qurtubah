@@ -1,0 +1,15 @@
+export const BD_DISTRICTS = [
+  { id: 'dhaka', name: 'Dhaka', bn: 'ঢাকা', division: 'Dhaka', lat: 23.8103, lng: 90.4125 },
+  { id: 'chattogram', name: 'Chattogram', bn: 'চট্টগ্রাম', division: 'Chattogram', lat: 22.3569, lng: 91.7832 },
+  { id: 'sylhet', name: 'Sylhet', bn: 'সিলেট', division: 'Sylhet', lat: 24.8949, lng: 91.8687 },
+  { id: 'rajshahi', name: 'Rajshahi', bn: 'রাজশাহী', division: 'Rajshahi', lat: 24.3745, lng: 88.6042 },
+  { id: 'khulna', name: 'Khulna', bn: 'খুলনা', division: 'Khulna', lat: 22.8456, lng: 89.5403 },
+  { id: 'barishal', name: 'Barishal', bn: 'বরিশাল', division: 'Barishal', lat: 22.7010, lng: 90.3535 },
+  { id: 'rangpur', name: 'Rangpur', bn: 'রংপুর', division: 'Rangpur', lat: 25.7439, lng: 89.2752 },
+  { id: 'mymensingh', name: 'Mymensingh', bn: 'ময়মনসিংহ', division: 'Mymensingh', lat: 24.7471, lng: 90.4203 },
+  { id: 'cumilla', name: 'Cumilla', bn: 'কুমিল্লা', division: 'Chattogram', lat: 23.4607, lng: 91.1809 },
+  { id: 'gazipur', name: 'Gazipur', bn: 'গাজীপুর', division: 'Dhaka', lat: 23.9999, lng: 90.4203 },
+  { id: 'narayanganj', name: 'Narayanganj', bn: 'নারায়ণগঞ্জ', division: 'Dhaka', lat: 23.6238, lng: 90.5000 },
+  { id: 'bogura', name: 'Bogura', bn: 'বগুড়া', division: 'Rajshahi', lat: 24.8465, lng: 89.3773 },
+  { id: 'coxs-bazar', name: "Cox's Bazar", bn: 'কক্সবাজার', division: 'Chattogram', lat: 21.4272, lng: 92.0058 },
+];
