@@ -8,6 +8,8 @@ import {
   AlertCircle,
   Sparkles,
   RotateCw,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { BD_DISTRICTS } from '../data/districts.js';
 import { fetchWithCache } from '../utils/apiCache.js';
@@ -18,13 +20,21 @@ import { fetchWithCache } from '../utils/apiCache.js';
 const KAABA_LAT = 21.422487;
 const KAABA_LNG = 39.826206;
 const EARTH_RADIUS_KM = 6371;
+const SMOOTHING_ALPHA = 0.15;
+const ALIGN_ENTER_DEG = 3;
+const ALIGN_EXIT_DEG = 7;
+const VIBRATE_COOLDOWN_MS = 2500;
+
+function normalizeAngle(deg) {
+  return ((deg % 360) + 360) % 360;
+}
 
 function toRadians(deg) {
   return (deg * Math.PI) / 180;
 }
 
 function toDegrees(rad) {
-  return ((rad * 180) / Math.PI + 360) % 360;
+  return normalizeAngle((rad * 180) / Math.PI);
 }
 
 function computeQiblaBearing(lat, lng) {
@@ -73,38 +83,72 @@ function getCardinalDirectionLabel(bearing) {
     'NW',
     'NNW',
   ];
-  const idx = Math.round(((bearing % 360) + 360) % 360 / 22.5) % 16;
+  const idx = Math.round(normalizeAngle(bearing) / 22.5) % 16;
   return dirs[idx];
 }
 
-function shortestAngleDiff(a, b) {
-  let diff = ((a - b + 540) % 360) - 180;
-  return diff;
+// Signed shortest angular difference in [-180, 180]
+function shortestAngleDiff(targetDeg, currentDeg) {
+  return ((targetDeg - currentDeg + 540) % 360) - 180;
+}
+
+function smoothAngleStep(prevDeg, nextDeg, alpha = SMOOTHING_ALPHA) {
+  if (prevDeg === null || Number.isNaN(prevDeg)) {
+    return normalizeAngle(nextDeg);
+  }
+  const delta = shortestAngleDiff(nextDeg, prevDeg);
+  return normalizeAngle(prevDeg + alpha * delta);
+}
+
+function extractCompassHeading(event, sourceType) {
+  if (!event) return null;
+
+  // Prefer iOS Safari true/magnetic compass heading when available
+  if (
+    typeof event.webkitCompassHeading === 'number' &&
+    !Number.isNaN(event.webkitCompassHeading) &&
+    Number.isFinite(event.webkitCompassHeading)
+  ) {
+    return normalizeAngle(event.webkitCompassHeading);
+  }
+
+  // Android / standard orientation: use deviceorientationabsolute, or deviceorientation when absolute === true
+  const isAbsoluteSource =
+    sourceType === 'deviceorientationabsolute' || event.absolute === true;
+
+  if (
+    isAbsoluteSource &&
+    typeof event.alpha === 'number' &&
+    !Number.isNaN(event.alpha) &&
+    Number.isFinite(event.alpha)
+  ) {
+    return normalizeAngle(360 - event.alpha);
+  }
+
+  return null;
 }
 
 // ============================================================================
 // Main Component: QiblaCompass
 // ============================================================================
 export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
-  // Location Mode: 'district' | 'gps'
   const [locationMode, setLocationMode] = useState('district');
   const [gpsCoords, setGpsCoords] = useState(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState('');
 
-  // Qibla Bearing from API (optional enhancement over spherical math)
   const [apiBearing, setApiBearing] = useState(null);
 
-  // Device Magnetometer / Orientation State
   const [deviceHeading, setDeviceHeading] = useState(null);
   const [hasLiveSensor, setHasLiveSensor] = useState(false);
   const [needsIosPermission, setNeedsIosPermission] = useState(false);
   const [sensorPermissionDenied, setSensorPermissionDenied] = useState(false);
+  const [hapticsMuted, setHapticsMuted] = useState(false);
 
-  // Track previous alignment state to avoid repeated vibration spam
-  const wasAlignedRef = useRef(false);
+  const smoothedHeadingRef = useRef(null);
+  const inAlignZoneRef = useRef(false);
+  const lastVibrateRef = useRef(0);
 
-  // Resolve District Entry
   const activeDistrictObj = useMemo(() => {
     const query = String(selectedDistrict || 'Dhaka').toLowerCase();
     return (
@@ -125,7 +169,6 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
     );
   }, [selectedDistrict]);
 
-  // Active Coordinates
   const coords = useMemo(() => {
     if (locationMode === 'gps' && gpsCoords) {
       return {
@@ -141,7 +184,6 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
     };
   }, [locationMode, gpsCoords, activeDistrictObj]);
 
-  // Instant Great-Circle Spherical Bearing & Haversine Distance
   const sphericalBearing = useMemo(
     () => computeQiblaBearing(coords.lat, coords.lng),
     [coords.lat, coords.lng]
@@ -152,7 +194,6 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
     [coords.lat, coords.lng]
   );
 
-  // Sync with AlAdhan Qibla API via fetchWithCache (7 days = 10080 minutes)
   useEffect(() => {
     let cancelled = false;
     setApiBearing(null);
@@ -167,11 +208,11 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
         if (cancelled) return;
         const dir = result?.data?.direction;
         if (typeof dir === 'number' && !Number.isNaN(dir) && Number.isFinite(dir)) {
-          setApiBearing(((dir % 360) + 360) % 360);
+          setApiBearing(normalizeAngle(dir));
         }
       })
       .catch(() => {
-        // Keep instant spherical calculation silently on offline/network error
+        // Keep spherical bearing when offline
       });
 
     return () => {
@@ -185,7 +226,6 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
     [qiblaAngle]
   );
 
-  // Request Live GPS Location
   const handleUseGps = useCallback(() => {
     setGpsError('');
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -230,23 +270,24 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
     setLocationMode('district');
   }, []);
 
-  // Orientation Event Handler (iOS webkitCompassHeading + standard alpha)
-  const handleOrientationEvent = useCallback((event) => {
-    let heading = null;
-
-    if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
-      heading = ((event.webkitCompassHeading % 360) + 360) % 360;
-    } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-      heading = ((360 - event.alpha) % 360 + 360) % 360;
-    }
-
-    if (heading !== null) {
-      setDeviceHeading(heading);
-      setHasLiveSensor(true);
-    }
+  const onAbsoluteOrientation = useCallback((event) => {
+    const rawHeading = extractCompassHeading(event, 'deviceorientationabsolute');
+    if (rawHeading === null) return;
+    const nextSmoothed = smoothAngleStep(smoothedHeadingRef.current, rawHeading);
+    smoothedHeadingRef.current = nextSmoothed;
+    setDeviceHeading(nextSmoothed);
+    setHasLiveSensor(true);
   }, []);
 
-  // Attach Orientation Listeners & Detect iOS Permission Requirement
+  const onStandardOrientation = useCallback((event) => {
+    const rawHeading = extractCompassHeading(event, 'deviceorientation');
+    if (rawHeading === null) return;
+    const nextSmoothed = smoothAngleStep(smoothedHeadingRef.current, rawHeading);
+    smoothedHeadingRef.current = nextSmoothed;
+    setDeviceHeading(nextSmoothed);
+    setHasLiveSensor(true);
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -258,16 +299,15 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
       setNeedsIosPermission(true);
     }
 
-    window.addEventListener('deviceorientationabsolute', handleOrientationEvent, true);
-    window.addEventListener('deviceorientation', handleOrientationEvent, true);
+    window.addEventListener('deviceorientationabsolute', onAbsoluteOrientation, true);
+    window.addEventListener('deviceorientation', onStandardOrientation, true);
 
     return () => {
-      window.removeEventListener('deviceorientationabsolute', handleOrientationEvent, true);
-      window.removeEventListener('deviceorientation', handleOrientationEvent, true);
+      window.removeEventListener('deviceorientationabsolute', onAbsoluteOrientation, true);
+      window.removeEventListener('deviceorientation', onStandardOrientation, true);
     };
-  }, [handleOrientationEvent]);
+  }, [onAbsoluteOrientation, onStandardOrientation]);
 
-  // iOS 13+ Permission Request Button Handler
   const handleRequestIosPermission = async () => {
     setSensorPermissionDenied(false);
     try {
@@ -278,8 +318,10 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
         const state = await DeviceOrientationEvent.requestPermission();
         if (state === 'granted') {
           setNeedsIosPermission(false);
-          window.addEventListener('deviceorientationabsolute', handleOrientationEvent, true);
-          window.addEventListener('deviceorientation', handleOrientationEvent, true);
+          window.removeEventListener('deviceorientationabsolute', onAbsoluteOrientation, true);
+          window.removeEventListener('deviceorientation', onStandardOrientation, true);
+          window.addEventListener('deviceorientationabsolute', onAbsoluteOrientation, true);
+          window.addEventListener('deviceorientation', onStandardOrientation, true);
         } else {
           setSensorPermissionDenied(true);
         }
@@ -289,32 +331,57 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
     }
   };
 
-  // Alignment Calculation in Live Sensor Mode
-  const effectiveHeading = hasLiveSensor && deviceHeading !== null ? deviceHeading : 0;
-  const roseRotation = hasLiveSensor ? -effectiveHeading : 0;
-  const needleRotation = hasLiveSensor ? qiblaAngle - effectiveHeading : qiblaAngle;
-
-  const isAlignedWithQibla = useMemo(() => {
-    if (!hasLiveSensor || deviceHeading === null) return false;
-    const diff = Math.abs(shortestAngleDiff(qiblaAngle, deviceHeading));
-    return diff <= 5;
+  const angularOffset = useMemo(() => {
+    if (!hasLiveSensor || deviceHeading === null) return null;
+    return Math.abs(shortestAngleDiff(qiblaAngle, deviceHeading));
   }, [hasLiveSensor, deviceHeading, qiblaAngle]);
 
-  // Subtle single vibration when entering ±5° alignment
+  const isAlignedWithQibla = useMemo(() => {
+    if (angularOffset === null) return false;
+    return angularOffset <= ALIGN_ENTER_DEG;
+  }, [angularOffset]);
+
+  // Hysteresis (> 7 deg exit) + 2500ms cooldown on vibration
   useEffect(() => {
-    if (isAlignedWithQibla && !wasAlignedRef.current) {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    if (!hasLiveSensor || angularOffset === null) {
+      inAlignZoneRef.current = false;
+      return;
+    }
+
+    if (angularOffset > ALIGN_EXIT_DEG) {
+      inAlignZoneRef.current = false;
+      return;
+    }
+
+    if (angularOffset <= ALIGN_ENTER_DEG && !inAlignZoneRef.current) {
+      inAlignZoneRef.current = true;
+      const now = Date.now();
+      const cooldownElapsed = now - lastVibrateRef.current >= VIBRATE_COOLDOWN_MS;
+
+      if (
+        !hapticsMuted &&
+        cooldownElapsed &&
+        typeof navigator !== 'undefined' &&
+        typeof navigator.vibrate === 'function'
+      ) {
         try {
-          navigator.vibrate(25);
+          const triggered = navigator.vibrate(40);
+          if (triggered !== false) {
+            lastVibrateRef.current = now;
+          }
         } catch {
-          // Ignore unsupported devices
+          // Ignore unsupported browser vibration calls
         }
       }
     }
-    wasAlignedRef.current = isAlignedWithQibla;
-  }, [isAlignedWithQibla]);
+  }, [hasLiveSensor, angularOffset, hapticsMuted]);
 
-  // Degree tick marks every 15 degrees around SVG circle (center 160, 160, radius 136)
+  const effectiveHeading = hasLiveSensor && deviceHeading !== null ? deviceHeading : 0;
+  const roseRotation = hasLiveSensor ? -effectiveHeading : 0;
+  const needleRotation = normalizeAngle(
+    hasLiveSensor ? qiblaAngle - effectiveHeading : qiblaAngle
+  );
+
   const degreeTicks = useMemo(() => {
     const ticks = [];
     for (let deg = 0; deg < 360; deg += 15) {
@@ -341,13 +408,12 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
     locationMode === 'gps' && gpsCoords
       ? 'Live GPS Location'
       : `${activeDistrictObj.name} (${activeDistrictObj.bn})`;
-
-  return (
+      return (
     <section className="rounded-3xl bg-white shadow-sm border border-emerald-100 overflow-hidden">
       {/* =====================================================================
-          Card Header in Emerald 950 / 900 with Gold Accents
+          Card Header in Emerald 800/900/Teal 800 with Gold Accents
       ===================================================================== */}
-      <div className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white p-5 sm:p-7 border-b border-emerald-800">
+      <div className="bg-gradient-to-r from-emerald-800 via-emerald-900 to-teal-800 text-white p-5 sm:p-7 border-b border-emerald-800">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/70 border border-amber-400/30 text-amber-300 text-xs font-semibold mb-2.5">
@@ -357,12 +423,12 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
 
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-amber-300 shrink-0" />
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              <h2 className="!text-emerald-50 text-xl sm:text-2xl font-bold tracking-tight">
                 {locationDisplayTitle}
               </h2>
             </div>
 
-            <p className="text-xs text-emerald-200/80 mt-1 tabular-nums">
+            <p className="text-xs !text-emerald-50/85 mt-1 tabular-nums">
               {coords.lat.toFixed(4)}° N, {coords.lng.toFixed(4)}° E
               {locationMode === 'gps' && coords.accuracy
                 ? ` • ±${coords.accuracy}m accuracy`
@@ -385,14 +451,14 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
               <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-300/80">
                 To Makkah
               </span>
-              <span className="text-lg sm:text-xl font-bold text-white tabular-nums">
+              <span className="text-lg sm:text-xl font-bold !text-emerald-50 tabular-nums">
                 ~{distanceToKaabaKm.toLocaleString()} km
               </span>
             </div>
           </div>
         </div>
 
-        {/* Location Mode Switcher Row */}
+        {/* Location Mode & Haptic Controls Row */}
         <div className="mt-5 pt-4 border-t border-emerald-800/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -401,7 +467,7 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 locationMode === 'district'
                   ? 'bg-amber-400 text-emerald-950 border-amber-300 shadow-xs'
-                  : 'bg-emerald-950/60 text-emerald-100 border-emerald-700/80 hover:bg-emerald-900'
+                  : 'bg-emerald-950/60 !text-emerald-50 border-emerald-700/80 hover:bg-emerald-900'
               }`}
             >
               <MapPin className="w-3.5 h-3.5" />
@@ -415,7 +481,7 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 locationMode === 'gps'
                   ? 'bg-amber-400 text-emerald-950 border-amber-300 shadow-xs'
-                  : 'bg-emerald-950/60 text-emerald-100 border-emerald-700/80 hover:bg-emerald-900'
+                  : 'bg-emerald-950/60 !text-emerald-50 border-emerald-700/80 hover:bg-emerald-900'
               } disabled:opacity-60`}
             >
               <LocateFixed className={`w-3.5 h-3.5 ${gpsLoading ? 'animate-spin' : ''}`} />
@@ -432,10 +498,33 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
                 <span>Enable Live Compass</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setHapticsMuted((prev) => !prev)}
+              aria-pressed={hapticsMuted}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                hapticsMuted
+                  ? 'bg-emerald-950/80 text-amber-300/80 border-amber-400/30 hover:bg-emerald-900'
+                  : 'bg-emerald-950/60 !text-emerald-50 border-emerald-700/80 hover:bg-emerald-900'
+              }`}
+            >
+              {hapticsMuted ? (
+                <>
+                  <VolumeX className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Haptics Muted</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Haptics On</span>
+                </>
+              )}
+            </button>
           </div>
 
           {/* Sensor Mode Status Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/80 border border-emerald-700/80 text-emerald-100">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/80 border border-emerald-700/80 !text-emerald-50">
             {hasLiveSensor ? (
               <>
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
@@ -461,12 +550,8 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
           </div>
         )}
       </div>
-
-      {/* =====================================================================
-          SVG Compass Dial & Alignment Status Body
-      ===================================================================== */}
       <div className="p-6 sm:p-8 flex flex-col items-center">
-        {/* Live Alignment Banner */}
+        {/* Live Alignment Banner (±3° entry threshold) */}
         {hasLiveSensor && (
           <div
             className={`mb-5 px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 border transition ${
@@ -482,7 +567,7 @@ export default function QiblaCompass({ selectedDistrict = 'Dhaka' }) {
             />
             <span>
               {isAlignedWithQibla
-                ? 'Aligned with Qibla (±5°)'
+                ? 'Aligned with Qibla (±3°)'
                 : `Rotate device toward ${cardinalLabel} (${qiblaAngle.toFixed(0)}°)`}
             </span>
           </div>
