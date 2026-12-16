@@ -227,7 +227,7 @@ export default function QuranVocabulary() {
             </div>
 
             <h2 className="!text-emerald-50 text-2xl sm:text-3xl font-bold tracking-tight">
-              Qur’anic Arabic Words &amp; Grammar
+              Quranic Arabic Words &amp; Grammar
             </h2>
 
             <p
@@ -268,7 +268,7 @@ export default function QuranVocabulary() {
         {/* Sub-Mode Switcher */}
         <div
           role="tablist"
-          aria-label="Qur'anic Arabic learning modes"
+          aria-label="Quranic Arabic learning modes"
           className="relative grid grid-cols-1 sm:grid-cols-3 gap-2 mt-6 pt-5 border-t border-amber-400/30"
         >
           {SUB_MODES.map(({ id, label, icon: Icon }) => {

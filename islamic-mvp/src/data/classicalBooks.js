@@ -114,7 +114,7 @@ export const CLASSICAL_BOOKS = [
   },
   {
     id: 'tafsir-al-quran-al-azim',
-    titleEn: 'Tafsir al-Qur’an al-Azim (Tafsir Ibn Kathir)',
+    titleEn: 'Tafsir al-Quran al-Azim (Tafsir Ibn Kathir)',
     titleAr: 'تَفْسِيرُ الْقُرْآنِ الْعَظِيمِ',
     authorEn: 'Hafiz Imad al-Din ibn Kathir',
     authorAr: 'الْحَافِظُ عِمَادُ الدِّينِ ابْنُ كَثِيرٍ',

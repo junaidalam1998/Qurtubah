@@ -30,7 +30,7 @@ const NAV_TABS = [
   { id: 'tasbih', label: 'Tasbih', icon: Fingerprint },
   { id: 'qibla', label: 'Qibla', icon: Compass },
   { id: 'library', label: 'Library', icon: Library },
-  { id: 'arabic', label: "Qur'anic Arabic", icon: Languages },
+  { id: 'arabic', label: "Quranic Arabic", icon: Languages },
 ];
 
 export default function App() {
