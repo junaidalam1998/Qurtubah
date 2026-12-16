@@ -7,6 +7,7 @@ import {
   Fingerprint,
   Compass,
   Library,
+  Languages,
 } from 'lucide-react';
 import PrayerHeader from './components/PrayerHeader';
 import QuranReader from './components/QuranReader';
@@ -16,6 +17,7 @@ import ZakatCalculator from './components/ZakatCalculator';
 import TasbihCounter from './components/TasbihCounter';
 import QiblaCompass from './components/QiblaCompass';
 import LibraryExplorer from './components/LibraryExplorer';
+import QuranVocabulary from './components/QuranVocabulary';
 
 const NAV_TABS = [
   { id: 'quran', label: 'Al-Quran', icon: BookOpen },
@@ -25,6 +27,7 @@ const NAV_TABS = [
   { id: 'tasbih', label: 'Tasbih', icon: Fingerprint },
   { id: 'qibla', label: 'Qibla', icon: Compass },
   { id: 'library', label: 'Library', icon: Library },
+  { id: 'arabic', label: "Qur'anic Arabic", icon: Languages },
 ];
 
 export default function App() {
@@ -41,7 +44,7 @@ export default function App() {
 
         <nav
           aria-label="Primary sections"
-          className="grid grid-cols-2 sm:grid-cols-7 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
+          className="grid grid-cols-2 sm:grid-cols-8 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
         >
           {NAV_TABS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
@@ -76,6 +79,7 @@ export default function App() {
             <QiblaCompass selectedDistrict={selectedDistrict} />
           )}
           {activeTab === 'library' && <LibraryExplorer />}
+          {activeTab === 'arabic' && <QuranVocabulary />}
         </main>
       </div>
     </div>
