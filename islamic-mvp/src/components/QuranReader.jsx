@@ -829,28 +829,26 @@ export default function QuranReader() {
       {/* =====================================================================
           Top Emerald Header & Sticky Control Bar
       ===================================================================== */}
-      <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-lg border-b border-emerald-800/80">
-        {/* Brand & Status Sub-bar */}
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3 pb-2.5 flex items-center justify-between gap-3 border-b border-emerald-900/90">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-800 to-teal-900 border border-amber-400/40 flex items-center justify-center shadow-inner">
-              <BookOpen className="w-5 h-5 text-amber-300" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                  Al-Qur&apos;an Al-Kareem
-                </h1>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                  DeenHub BD
-                </span>
-              </div>
-              <p className="text-[11px] text-emerald-200/80">
-                Uthmani Script • বাংলা ও English • Mishary Alafasy Audio
-              </p>
-            </div>
-          </div>
-
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-emerald-800 via-emerald-900 to-teal-800 text-emerald-50 shadow-lg border-b border-emerald-700/80">
+  <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3 pb-2.5 flex items-center justify-between gap-3 border-b border-emerald-700/70">
+    <div className="flex items-center gap-2.5">
+      <div className="w-9 h-9 rounded-xl bg-emerald-950/60 border border-amber-400/50 flex items-center justify-center shadow-inner">
+        <BookOpen className="w-5 h-5 text-amber-300" />
+      </div>
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-base sm:text-lg font-bold tracking-tight !text-emerald-50">
+            Al-Quran
+          </h1>
+          <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/50 text-amber-300 border border-amber-400/40">
+            Qurtubah • قُرْطُبَة
+          </span>
+        </div>
+        <p className="text-[11px] text-emerald-100/90">
+          Uthmani Script • বাংলা ও English • Mishary Alafasy Audio
+        </p>
+      </div>
+    </div>
           <div className="flex items-center gap-2">
             {/* Offline Ready / Cache Status Badge */}
             {isCachedSource && !loadingSurah && (

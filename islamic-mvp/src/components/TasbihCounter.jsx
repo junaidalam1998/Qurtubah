@@ -532,27 +532,26 @@ export default function TasbihCounter() {
       {/* =====================================================================
           Top Emerald & Gold Header Bar
       ===================================================================== */}
-      <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-lg border-b border-emerald-800/80">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand & Title */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-800 to-teal-900 border border-amber-400/40 flex items-center justify-center shadow-inner shrink-0">
-              <Sparkles className="w-5 h-5 text-amber-300" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                  Digital Tasbih &amp; Dhikr
-                </h1>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                  DeenHub BD
-                </span>
-              </div>
-              <p className="text-xs text-emerald-200/80">
-                Tap Circle or Press <kbd className="px-1.5 py-0.5 rounded bg-emerald-900 text-amber-300 border border-emerald-700 text-[10px] font-mono">Space</kbd> to Count
-              </p>
-            </div>
-          </div>
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-emerald-800 via-emerald-900 to-teal-800 text-emerald-50 shadow-lg border-b border-emerald-700/80">
+  <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div className="flex items-center gap-2.5">
+      <div className="w-10 h-10 rounded-xl bg-emerald-950/60 border border-amber-400/50 flex items-center justify-center shadow-inner shrink-0">
+        <Sparkles className="w-5 h-5 text-amber-300" />
+      </div>
+      <div>
+        <div className="flex items-center gap-2">
+          <h1 className="text-base sm:text-lg font-bold tracking-tight !text-emerald-50">
+            Tasbih and Dhikr
+          </h1>
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/50 text-amber-300 border border-amber-400/40 whitespace-nowrap">
+            Qurtubah • قُرْطُبَة
+          </span>
+        </div>
+        <p className="text-xs text-emerald-100/90">
+          Tap Circle or Press <kbd className="px-1.5 py-0.5 rounded bg-emerald-950/60 text-amber-300 border border-emerald-600 text-[10px] font-mono">Space</kbd> to Count
+        </p>
+      </div>
+    </div>
 
           {/* Haptic Mute/Vibrate Toggle */}
           <div className="flex items-center gap-2.5">

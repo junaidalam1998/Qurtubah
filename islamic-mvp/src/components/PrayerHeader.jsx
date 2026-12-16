@@ -188,12 +188,12 @@ export default function PrayerHeader({ selectedDistrict, onDistrictChange }) {
             <span aria-hidden="true" className="text-amber-400/50 text-lg select-none">
               ✦
             </span>
-            <h1
-              style={{ fontFamily: "'Amiri', Georgia, serif" }}
-              className="text-xl sm:text-2xl font-bold tracking-[0.22em] uppercase text-stone-50"
-            >
-              QURTUBAH
-            </h1>
+             <h1
+  style={{ fontFamily: "'Amiri', Georgia, serif" }}
+  className="text-xl sm:text-2xl font-bold tracking-[0.22em] uppercase !text-emerald-50"
+>
+  QURTUBAH
+</h1>
           </div>
 
           <div className="flex items-center gap-2 text-amber-200/85 text-xs font-medium tracking-wider uppercase mt-2">

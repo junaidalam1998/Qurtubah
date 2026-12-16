@@ -117,11 +117,11 @@ export default function LibraryExplorer() {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full bg-emerald-950/75 border border-amber-500/40 px-3 py-1 text-xs font-medium text-amber-300">
               <Library className="w-3.5 h-3.5 shrink-0" />
-              <span>Qurtubah (قُرْطُبَة) · Zero-Bloat Archive Gateway</span>
+              <span>Qurtubah (قُرْطُبَة)</span>
             </div>
 
-            <h2 className="text-2xl sm:text-3xl font-bold text-emerald-50 mt-3 tracking-tight">
-              Classical Islamic Library
+            <h2 className="text-2xl sm:text-3xl font-bold !text-emerald-50 mt-3 tracking-tight">
+             Classical Islamic Library
             </h2>
 
             <p

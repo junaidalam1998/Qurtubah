@@ -606,23 +606,22 @@ export default function HadithExplorer() {
       {/* =====================================================================
           Top Emerald & Gold Header Bar
       ===================================================================== */}
-      <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-lg border-b border-emerald-800/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5">
-          {/* Brand Title + Cache Badge + Language Toggle */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-emerald-900/90">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-800 to-teal-900 border border-amber-400/40 flex items-center justify-center shadow-inner shrink-0">
-                  <BookMarked className="w-5 h-5 text-amber-300" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                      Hadith Explorer
-                    </h1>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                      DeenHub BD
-                    </span>
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-emerald-800 via-emerald-900 to-teal-800 text-emerald-50 shadow-lg border-b border-emerald-700/80">
+  <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5">
+    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-emerald-700/70">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-emerald-950/60 border border-amber-400/50 flex items-center justify-center shadow-inner shrink-0">
+            <BookMarked className="w-5 h-5 text-amber-300" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight !text-emerald-50">
+                Hadiths
+              </h1>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/50 text-amber-300 border border-amber-400/40 whitespace-nowrap">
+                Qurtubah • قُرْطُبَة
+              </span>
                     {isOfflineCacheActive && (
                       <span
                         title="Cached locally in IndexedDB for instant offline access"

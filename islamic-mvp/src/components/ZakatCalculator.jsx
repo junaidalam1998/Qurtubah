@@ -82,7 +82,7 @@ export default function ZakatCalculator() {
             <span>Zakat Calculator · 2.5% (BDT)</span>
           </div>
           <h2 className="text-xl font-bold text-stone-900 mt-1">
-            Client-Side BDT Zakat Estimator
+            BDT Zakat Estimator
           </h2>
           <p className="text-xs text-stone-500 mt-0.5">
             Calculates net zakatable wealth against your configured Nisab threshold in Bangladeshi Taka
