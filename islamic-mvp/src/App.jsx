@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { BookOpen, ScrollText, Calendar, Calculator, Fingerprint, Compass } from 'lucide-react';
+import {
+  BookOpen,
+  ScrollText,
+  Calendar,
+  Calculator,
+  Fingerprint,
+  Compass,
+  Library,
+} from 'lucide-react';
 import PrayerHeader from './components/PrayerHeader';
 import QuranReader from './components/QuranReader';
 import HadithExplorer from './components/HadithExplorer';
@@ -7,6 +15,7 @@ import RamadanCalendar from './components/RamadanCalendar';
 import ZakatCalculator from './components/ZakatCalculator';
 import TasbihCounter from './components/TasbihCounter';
 import QiblaCompass from './components/QiblaCompass';
+import LibraryExplorer from './components/LibraryExplorer';
 
 const NAV_TABS = [
   { id: 'quran', label: 'Al-Quran', icon: BookOpen },
@@ -15,6 +24,7 @@ const NAV_TABS = [
   { id: 'zakat', label: 'Zakat (BDT)', icon: Calculator },
   { id: 'tasbih', label: 'Tasbih', icon: Fingerprint },
   { id: 'qibla', label: 'Qibla', icon: Compass },
+  { id: 'library', label: 'Library', icon: Library },
 ];
 
 export default function App() {
@@ -31,7 +41,7 @@ export default function App() {
 
         <nav
           aria-label="Primary sections"
-          className="grid grid-cols-2 sm:grid-cols-6 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
+          className="grid grid-cols-2 sm:grid-cols-7 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
         >
           {NAV_TABS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
@@ -65,6 +75,7 @@ export default function App() {
           {activeTab === 'qibla' && (
             <QiblaCompass selectedDistrict={selectedDistrict} />
           )}
+          {activeTab === 'library' && <LibraryExplorer />}
         </main>
       </div>
     </div>
