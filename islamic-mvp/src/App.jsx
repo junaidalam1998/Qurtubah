@@ -8,6 +8,7 @@ import {
   Compass,
   Library,
   Languages,
+  BookMarked,
 } from 'lucide-react';
 import PrayerHeader from './components/PrayerHeader';
 import QuranReader from './components/QuranReader';
@@ -18,9 +19,11 @@ import TasbihCounter from './components/TasbihCounter';
 import QiblaCompass from './components/QiblaCompass';
 import LibraryExplorer from './components/LibraryExplorer';
 import QuranVocabulary from './components/QuranVocabulary';
+import HifzCompanion from './components/HifzCompanion';
 
 const NAV_TABS = [
   { id: 'quran', label: 'Al-Quran', icon: BookOpen },
+  { id: 'hifz', label: 'Hifz', icon: BookMarked },
   { id: 'hadith', label: 'Hadith', icon: ScrollText },
   { id: 'calendar', label: 'Ramadan / Hijri', icon: Calendar },
   { id: 'zakat', label: 'Zakat (BDT)', icon: Calculator },
@@ -44,7 +47,7 @@ export default function App() {
 
         <nav
           aria-label="Primary sections"
-          className="grid grid-cols-2 sm:grid-cols-8 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
+          className="grid grid-cols-2 sm:grid-cols-9 gap-2 rounded-2xl bg-white p-2 border border-emerald-100 shadow-xs"
         >
           {NAV_TABS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
@@ -69,6 +72,7 @@ export default function App() {
 
         <main>
           {activeTab === 'quran' && <QuranReader />}
+          {activeTab === 'hifz' && <HifzCompanion />}
           {activeTab === 'hadith' && <HadithExplorer />}
           {activeTab === 'calendar' && (
             <RamadanCalendar selectedDistrict={selectedDistrict} />
